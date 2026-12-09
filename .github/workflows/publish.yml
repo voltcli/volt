@@ -3,9 +3,15 @@ name: publish
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to rebuild
+        required: true
+        type: string
 
 concurrency:
-  group: publish-${{ github.event.release.tag_name }}
+  group: publish-${{ github.event.release.tag_name || github.event.inputs.tag }}
   cancel-in-progress: false
 
 permissions:
@@ -26,7 +32,7 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.event.inputs.tag }}
           persist-credentials: false
 
       - name: Set up Bun
@@ -38,7 +44,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Read release version
-        run: echo "OPENCODE_VERSION=$(bun -p \"require('./packages/cli/package.json').version\")" >> "$GITHUB_ENV"
+        run: |
+          VERSION="$(bun -p "require('./packages/cli/package.json').version")"
+          echo "OPENCODE_VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Build Volt for Windows x64
         working-directory: packages/cli
@@ -71,11 +79,13 @@ jobs:
     permissions:
       contents: write
       id-token: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.event.inputs.tag }}
           persist-credentials: false
 
       - name: Set up Bun
@@ -98,7 +108,7 @@ jobs:
       - name: Check release version
         run: |
           VERSION="$(node -p "require('./packages/cli/package.json').version")"
-          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${RELEASE_TAG#v}"
           test "$VERSION" = "$TAG" || {
             echo "package version $VERSION does not match release tag $TAG" >&2
             exit 1
@@ -109,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp packages/cli/dist/cli-windows-x64/bin/opencode.exe Volt.exe
-          gh release upload "$GITHUB_REF_NAME" Volt.exe --clobber
+          gh release upload "$RELEASE_TAG" Volt.exe --clobber
 
       - name: Pack minimal npm distribution
         if: vars.PUBLISH_NPM == 'true'
