@@ -1,0 +1,136 @@
+import { describe, expect, test } from "bun:test"
+import fs from "fs"
+import os from "os"
+import path from "path"
+import { pathToFileURL } from "url"
+import { Context, Effect, Layer } from "effect"
+import { Global } from "../src/global.js"
+
+describe("global", () => {
+  test("importing the module does not create directories", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "volt-global-import-"))
+    const directories = ["data", "cache", "config", "state", "tmp"].map((directory) => path.join(root, directory))
+    const module = pathToFileURL(path.join(import.meta.dir, "../src/global.ts")).href
+    const result = Bun.spawnSync({
+      cmd: [process.execPath, "-e", `const { Global } = await import(${JSON.stringify(module)}); void Global.Path.tmp`],
+      env: {
+        ...process.env,
+        XDG_DATA_HOME: directories[0],
+        XDG_CACHE_HOME: directories[1],
+        XDG_CONFIG_HOME: directories[2],
+        XDG_STATE_HOME: directories[3],
+        // os.tmpdir() reads TMPDIR on POSIX and TEMP on Windows.
+        TMPDIR: directories[4],
+        TEMP: directories[4],
+      },
+      stderr: "pipe",
+    })
+
+    expect(result.exitCode, result.stderr.toString()).toBe(0)
+    directories.forEach((directory) => expect(fs.existsSync(path.join(directory, "volt"))).toBe(false))
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  test("uses existing OpenCode roots in place without creating Volt roots", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "volt-global-legacy-"))
+    const keys = ["data", "cache", "config", "state"] as const
+    const bases = Object.fromEntries(keys.map((key) => [key, path.join(root, key)])) as Record<(typeof keys)[number], string>
+    keys.forEach((key) => fs.mkdirSync(path.join(bases[key], "opencode"), { recursive: true }))
+    const module = pathToFileURL(path.join(import.meta.dir, "../src/global.ts")).href
+    const env = { ...process.env }
+    for (const key of ["VOLT_DATA_DIR", "VOLT_CACHE_DIR", "VOLT_CONFIG_DIR", "VOLT_STATE_DIR", "OPENCODE_CONFIG_DIR"])
+      delete env[key]
+    const result = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `const { Global } = await import(${JSON.stringify(module)}); console.log(JSON.stringify({ data: Global.Path.data, cache: Global.Path.cache, config: Global.Path.config, state: Global.Path.state }))`,
+      ],
+      env: {
+        ...env,
+        XDG_DATA_HOME: bases.data,
+        XDG_CACHE_HOME: bases.cache,
+        XDG_CONFIG_HOME: bases.config,
+        XDG_STATE_HOME: bases.state,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+
+    expect(result.exitCode, result.stderr.toString()).toBe(0)
+    expect(JSON.parse(result.stdout.toString())).toEqual({
+      data: path.join(bases.data, "opencode"),
+      cache: path.join(bases.cache, "opencode"),
+      config: path.join(bases.config, "opencode"),
+      state: path.join(bases.state, "opencode"),
+    })
+    keys.forEach((key) => expect(fs.existsSync(path.join(bases[key], "volt"))).toBe(false))
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  test("building layerWith creates service directories and preserves an explicit tmp", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "volt-global-layer-"))
+    const directories = {
+      data: path.join(root, "data"),
+      config: path.join(root, "config"),
+      state: path.join(root, "state"),
+      log: path.join(root, "log"),
+      bin: path.join(root, "bin"),
+      repos: path.join(root, "repos"),
+      tmp: path.join(root, "nested", "..", "tmp"),
+    }
+
+    const context = await Effect.runPromise(Effect.scoped(Layer.build(Global.layerWith(directories))))
+
+    Object.values(directories).forEach((directory) => expect(fs.statSync(directory).isDirectory()).toBe(true))
+    expect(Context.get(context, Global.Service).tmp).toBe(directories.tmp)
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  test("building a layer with default tmp creates and canonicalizes it", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "volt-global-layer-"))
+    const directories = ["data", "cache", "config", "state", "tmp"].map((directory) => path.join(root, directory))
+    const module = pathToFileURL(path.join(import.meta.dir, "../src/global.ts")).href
+    const result = Bun.spawnSync({
+      cmd: [
+        process.execPath,
+        "-e",
+        `
+          import { Context, Effect, Layer } from "effect"
+          const { Global } = await import(${JSON.stringify(module)})
+          const context = await Effect.runPromise(Effect.scoped(Layer.build(Global.layerWith({}))))
+          process.stdout.write(Context.get(context, Global.Service).tmp)
+        `,
+      ],
+      cwd: path.join(import.meta.dir, ".."),
+      env: {
+        ...process.env,
+        XDG_DATA_HOME: directories[0],
+        XDG_CACHE_HOME: directories[1],
+        XDG_CONFIG_HOME: directories[2],
+        XDG_STATE_HOME: directories[3],
+        // os.tmpdir() reads TMPDIR on POSIX and TEMP on Windows.
+        TMPDIR: directories[4],
+        TEMP: directories[4],
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+
+    expect(result.exitCode, result.stderr.toString()).toBe(0)
+    // The layer canonicalizes through the native realpath, which on Windows also expands 8.3 short
+    // names such as RUNNER~1 that the JavaScript realpathSync leaves in place.
+    expect(result.stdout.toString()).toBe(fs.realpathSync.native(path.join(directories[4], "volt")))
+    const created = [
+      path.join(directories[0], "volt"),
+      path.join(directories[1], "volt", "bin"),
+      path.join(directories[2], "volt"),
+      path.join(directories[3], "volt"),
+      path.join(directories[0], "volt", "log"),
+      path.join(directories[0], "volt", "repos"),
+      path.join(directories[4], "volt"),
+    ]
+    created.forEach((directory) => expect(fs.statSync(directory).isDirectory()).toBe(true))
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+})

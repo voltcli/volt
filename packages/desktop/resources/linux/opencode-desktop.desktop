@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Volt
+Exec=/opt/Volt/volt %U
+Terminal=false
+Type=Application
+Icon=ai.opencode
+StartupWMClass=ai.opencode.desktop
+NoDisplay=true
+Comment=Volt is an open source AI coding agent
+Categories=Development;

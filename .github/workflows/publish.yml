@@ -1,0 +1,136 @@
+name: publish
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build Windows executable
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Read release version
+        run: echo "OPENCODE_VERSION=$(bun -p \"require('./packages/cli/package.json').version\")" >> "$GITHUB_ENV"
+
+      - name: Build Volt for Windows x64
+        working-directory: packages/cli
+        env:
+          BUN_COMPILE_RELEASE: bun-v1.4.4
+          OPENCODE_CHANNEL: latest
+          OPENCODE_TARGET: windows-x64
+          GH_TOKEN: ${{ github.token }}
+        run: bun run script/build.ts --skip-install --skip-web-ui
+
+      - name: Verify executable
+        working-directory: packages/cli
+        run: |
+          test -s dist/cli-windows-x64/bin/opencode.exe
+          dist/cli-windows-x64/bin/opencode.exe --version
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: volt-windows-x64
+          path: packages/cli/dist/cli-windows-x64/bin/opencode.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish release asset and optional npm package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Download executable
+        uses: actions/download-artifact@v4
+        with:
+          name: volt-windows-x64
+          path: packages/cli/dist/cli-windows-x64/bin
+
+      - name: Check release version
+        run: |
+          VERSION="$(node -p "require('./packages/cli/package.json').version")"
+          TAG="${GITHUB_REF_NAME#v}"
+          test "$VERSION" = "$TAG" || {
+            echo "package version $VERSION does not match release tag $TAG" >&2
+            exit 1
+          }
+
+      - name: Attach Windows executable to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp packages/cli/dist/cli-windows-x64/bin/opencode.exe Volt.exe
+          gh release upload "$GITHUB_REF_NAME" Volt.exe --clobber
+
+      - name: Pack minimal npm distribution
+        if: vars.PUBLISH_NPM == 'true'
+        working-directory: packages/cli
+        run: bun run pack:voltcli
+
+      - name: Inspect npm tarball
+        if: vars.PUBLISH_NPM == 'true'
+        working-directory: packages/cli
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          TARBALL="dist/npm/voltcli-${VERSION}.tgz"
+          test -s "$TARBALL"
+          tar -tzf "$TARBALL" | sort
+          test "$(tar -tzf "$TARBALL" | wc -l)" -eq 4
+          test "$(tar -tzf "$TARBALL" | sort | tr '\n' ' ')" = "package/LICENSE package/README.md package/bin/Volt.exe package/package.json "
+          ! tar -tzf "$TARBALL" | grep -E '(^|/)(src|test|tests|\.github|node_modules)/|\.(ts|tsx|js|mjs|cjs|map|pdb|env|sql)$'
+
+      - name: Publish with npm Trusted Publishing
+        if: vars.PUBLISH_NPM == 'true'
+        working-directory: packages/cli
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          npm publish "dist/npm/voltcli-${VERSION}.tgz" --provenance --access public
