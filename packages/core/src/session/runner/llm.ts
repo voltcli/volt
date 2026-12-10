@@ -410,6 +410,7 @@ const layer = Layer.effect(
           }),
           Retry: Effect.fnUntraced(function* (outcome) {
             retryAttempt = outcome.decision.attempt
+            if (outcome.outputBudget !== undefined) outputBudget = outcome.outputBudget
             yield* retry
               .wait({
                 decision: outcome.decision,

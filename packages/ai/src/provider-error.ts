@@ -63,6 +63,10 @@ const patterns = [
 
 const payloadPatterns = [/request entity too large/i, /payload too large/i, /request too large/i]
 
+// OpenRouter's in-flight spending budget: running paid requests hold the account's credit until they settle,
+// so the same request is expected to go through later.
+const IN_FLIGHT_BUDGET_TEXT = /in[-_ ]?flight[-_ ](?:spending[-_ ])?budget|in[-_ ]?flight[-_ ]requests/i
+
 const exclusions = [
   /^(throttling error|service unavailable):/i,
   /rate limit/i,
@@ -247,8 +251,15 @@ export function classifyProviderFailure(input: ProviderFailure): AIError["reason
     input.status === 402 ||
     codes.some((code) => QUOTA_CODES.has(code)) ||
     (input.status === 429 && QUOTA_TEXT.test(text))
-  )
+  ) {
+    if (IN_FLIGHT_BUDGET_TEXT.test(text))
+      return new QuotaExceededError({
+        ...details,
+        retryAfterMs: input.retryAfterMs,
+        classification: "in-flight-budget",
+      })
     return new QuotaExceededError({ ...details, retryAfterMs: input.retryAfterMs })
+  }
   if (
     input.status === 401 ||
     input.status === 403 ||

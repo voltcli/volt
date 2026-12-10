@@ -725,6 +725,30 @@ describe("provider error rawBody classification", () => {
     ).toBe("Authentication")
   })
 
+  test("classifies OpenRouter's in-flight spending budget as a retryable quota", () => {
+    const message =
+      "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits."
+    const rawBody = JSON.stringify({
+      error: {
+        code: 402,
+        message,
+        metadata: { reason: "in_flight_budget_exhausted", limit_source: "openrouter_in_flight_budget" },
+      },
+    })
+    const reason = classifyProviderFailure({ message, status: 402, rawBody, retryAfterMs: 30_000 })
+    expect(reason).toMatchObject({ _tag: "QuotaExceeded", classification: "in-flight-budget", retryAfterMs: 30_000 })
+    expect(new AIError({ reason }).isRetryable).toBe(true)
+    // An account that cannot cover the request at all waits for credit, not for other requests.
+    expect(
+      new AIError({
+        reason: classifyProviderFailure({
+          message: "This request requires more credits, or fewer max_tokens.",
+          status: 402,
+        }),
+      }).isRetryable,
+    ).toBe(false)
+  })
+
   test("classifies overflow signals buried in the raw payload when the summary is vague", () => {
     const reason = classifyProviderFailure({
       message: "Request failed",

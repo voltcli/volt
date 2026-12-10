@@ -86,6 +86,8 @@ export class QuotaExceededError extends Schema.TaggedError<QuotaExceededError>("
   {
     ...ReasonFields,
     retryAfterMs: Schema.optional(NonNegativeInt),
+    // OpenRouter's in-flight spending budget: other paid requests hold the credit, so the hold clears on its own.
+    classification: Schema.optional(Schema.Literals(["in-flight-budget"])),
   },
 ) {}
 
@@ -299,6 +301,9 @@ export class AIError extends Schema.TaggedError<AIError>()("AI.Error", {
    * not deliver an accepted write, and unrecognized failures. Callers decide which calls are safe to repeat.
    */
   get isRetryable(): boolean {
+    // OpenRouter's in-flight budget is a concurrency hold, not an empty balance: it clears once the requests
+    // holding it settle, so it retries even if the 402 carries a retry hint.
+    if (this.reason._tag === "QuotaExceeded" && this.reason.classification === "in-flight-budget") return true
     if (this.retryHint !== undefined) return this.retryHint
     switch (this.reason._tag) {
       case "RateLimit":

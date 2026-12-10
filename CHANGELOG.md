@@ -2,6 +2,12 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.4.10 — 2026-12-10
+
+### Bug fixes
+
+- OpenRouter's `This request would exceed your available credits given your current in-flight requests` 402 now waits for the delay OpenRouter asks for and retries, instead of ending the turn. The retry also reserves half the output tokens, so it fits while other requests are still settling.
+
 ## v2.4.9 — 2026-12-10
 
 ### Bug fixes

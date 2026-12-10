@@ -34,6 +34,8 @@ export type Outcome = Data.TaggedEnum<{
     readonly error: SessionError.Error
     readonly decision: SessionRunnerRetry.Decision
     readonly freshAssistant?: boolean
+    /** A smaller output reservation for the retry, when the provider's credit hold could not cover the last one. */
+    readonly outputBudget?: number
   }
   RecoverFull: {}
   Compacted: {}
@@ -338,7 +340,12 @@ export const make = Effect.gen(function* () {
         if (llmError && retry?.retry && !recorded.outputStarted) {
           // Retry state projects onto the existing assistant, even before it has produced output.
           yield* publisher.startAssistant()
-          return Outcome.Retry({ error: llmError, decision: retry })
+          const outputBudget = inFlightOutputBudget(streamFailure, input.prepared.request.maxTokens)
+          return Outcome.Retry({
+            error: llmError,
+            decision: retry,
+            ...(outputBudget === undefined ? {} : { outputBudget }),
+          })
         }
         if (llmError) yield* publisher.failAssistant(llmError)
 
@@ -443,6 +450,18 @@ const affordableOutput = (failure: AIError) => {
   if (!match) return
   const tokens = Number(match[1].replaceAll(",", ""))
   return Number.isSafeInteger(tokens) && tokens > 0 ? tokens : undefined
+}
+
+/**
+ * OpenRouter prices its in-flight credit hold from the requested output. Retrying with half of it fits under a
+ * tighter budget while other requests keep the account busy; a floor keeps tool calls from being cut short.
+ */
+const IN_FLIGHT_OUTPUT_FLOOR = 4_096
+
+const inFlightOutputBudget = (failure: AIError | undefined, maxTokens: number | undefined) => {
+  if (failure?.reason._tag !== "QuotaExceeded" || failure.reason.classification !== "in-flight-budget") return undefined
+  if (maxTokens === undefined) return undefined
+  return Math.max(IN_FLIGHT_OUTPUT_FLOOR, Math.floor(maxTokens / 2))
 }
 
 const isInterruptedStream = (failure: AIError) => {

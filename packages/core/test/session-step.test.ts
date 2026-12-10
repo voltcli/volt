@@ -223,6 +223,85 @@ it.effect("uses the affordable output budget OpenRouter reports instead of faili
   }),
 )
 
+it.effect("retries OpenRouter's in-flight credit rejection with a smaller output budget", () =>
+  Effect.gen(function* () {
+    const db = (yield* Database.Service).db
+    const llm = yield* TestLLM.Test
+    const sessionID = Session.ID.create()
+    const steps = yield* SessionStep.make.pipe(
+      Effect.provide(
+        Layer.mock(Snapshot.Service)({
+          capture: () => Effect.succeed(undefined),
+          files: () => Effect.succeed([]),
+        }),
+      ),
+    )
+    const model = SessionRunnerModel.resolved(
+      LanguageModel.make({
+        id: "test-model",
+        provider: "openrouter",
+        api: OpenAIChat.api.with({ baseURL: "https://openrouter.ai/api/v1", metadataKey: "openai" }),
+      }),
+      {
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        limit: { context: 200_000, output: 32_000 },
+        cost: [],
+      },
+    )
+    yield* db
+      .insert(ProjectTable)
+      .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+      .run()
+    yield* db
+      .insert(SessionTable)
+      .values({ id: sessionID, project_id: Project.ID.global, slug: "step", directory: "/project", version: "test" })
+      .run()
+    yield* llm.push(
+      TestLLM.failAfter(
+        new AIError({
+          reason: new QuotaExceededError({
+            message:
+              "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.",
+            retryAfterMs: 5_000,
+            classification: "in-flight-budget",
+          }),
+        }),
+      ),
+    )
+
+    const outcome = yield* steps.attempt({
+      isLocationClosed: () => false,
+      sessionID,
+      assistantMessageID: SessionMessage.ID.create(),
+      agent: Agent.defaultID,
+      model,
+      prepared: {
+        retry: () => Effect.void,
+        request: ai.request({ model: model.model, prompt: "Hello", maxTokens: 32_000 }),
+        options: {},
+        executeTool: () => Effect.die("no tools"),
+      },
+      retry: () => Effect.succeed({ retry: true, attempt: 2, delay: 5_000 }),
+      recoverContinuation: true,
+      recoverOverflow: Effect.succeed(false),
+      recoverSignature: Effect.succeed(false),
+    })
+
+    expect(outcome).toEqual(
+      SessionStep.Outcome.Retry({
+        error: {
+          type: "provider.quota",
+          message:
+            "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.",
+          retryAfterMs: 5_000,
+        },
+        decision: { retry: true, attempt: 2, delay: 5_000 },
+        outputBudget: 16_000,
+      }),
+    )
+  }),
+)
+
 it.effect("records the cost the endpoint reports instead of the catalog price", () =>
   Effect.gen(function* () {
     const db = (yield* Database.Service).db

@@ -4333,6 +4333,34 @@ describe("SessionRunnerLLM", () => {
     expect((yield* s.context).at(-1)).toMatchObject({ type: "assistant", finish: "stop" })
   })
 
+  scenario("retries OpenRouter's in-flight credit rejection with a smaller output budget", function* (s) {
+    yield* s.admit("Question")
+    yield* s.llm.push(
+      TestLLM.failAfter(
+        new AIError({
+          reason: new QuotaExceededError({
+            message:
+              "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.",
+            retryAfterMs: 5_000,
+            classification: "in-flight-budget",
+          }),
+        }),
+      ),
+      TestLLM.text("Recovered", "text-in-flight-budget"),
+    )
+
+    const scheduled = yield* subscribeRetries(s)
+    const run = yield* s.resume.pipe(Effect.forkChild)
+    yield* Queue.take(scheduled)
+    yield* TestClock.adjust("5 seconds")
+    yield* Fiber.join(run)
+
+    expect(s.requests).toHaveLength(2)
+    expect(s.requests[0]?.maxTokens).toBe(32_000)
+    expect(s.requests[1]?.maxTokens).toBe(16_000)
+    expect((yield* s.context).at(-1)).toMatchObject({ type: "assistant", finish: "stop" })
+  })
+
   scenario("caps the output limit a large model advertises", function* (s) {
     s.currentModel = largeOutputModel
     yield* s.llm.push(TestLLM.text("Answer", "text-large-output"))

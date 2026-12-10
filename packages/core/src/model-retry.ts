@@ -12,11 +12,8 @@ interface Input {
 const RETRY_AFTER_MAX = Duration.toMillis("15 minutes")
 
 const retryAfter = (input: Input) => {
-  if (input.cause.reason._tag === "RateLimit" || input.cause.reason._tag === "ProviderInternal")
-    return input.cause.reason.retryAfterMs === undefined
-      ? undefined
-      : Math.min(input.cause.reason.retryAfterMs, RETRY_AFTER_MAX)
-  return undefined
+  const millis = input.cause.retryAfterMs
+  return millis === undefined ? undefined : Math.min(millis, RETRY_AFTER_MAX)
 }
 
 // Exponential from 2s capped at 10s per gap, for 10 retries: 2, 4, 8, then 10 × 7, about 84s of
