@@ -10,8 +10,9 @@ import { DialogSelect } from "../ui/dialog-select"
 import { useToast } from "../ui/toast"
 import { useDirectoryRecents } from "../prompt/directory-recents"
 import { abbreviateHome } from "../util/path-format"
+import { hasConnectedProvider } from "../util/connected-provider"
 import { DialogFolder } from "./dialog-folder"
-import { DialogOpenRouter } from "./dialog-openrouter"
+import { DialogIntegration } from "./dialog-integration"
 
 function folderName(directory: string) {
   return path.basename(directory.replace(/[\\/]+$/, "")) || directory
@@ -27,12 +28,15 @@ export function DialogStart() {
   const toast = useToast()
   const data = useData()
   const recents = useDirectoryRecents()
-  const [keyReady, setKeyReady] = createSignal(false)
+  const [providerReady, setProviderReady] = createSignal(false)
   const mainDrive = () => path.parse(paths.home).root
   const currentLocation = () => location.ref ?? data.location.default()
-  const hasOpenRouterKey = () =>
-    (data.location.integration.list(currentLocation())?.find((item) => item.id === "openrouter")?.connections.length ??
-      0) > 0
+  const hasProvider = () =>
+    hasConnectedProvider({
+      integrations: data.location.integration.list(currentLocation()) ?? [],
+      providers: data.location.provider.list(currentLocation()) ?? [],
+      models: data.location.model.list(currentLocation()) ?? [],
+    })
 
   function work(target: { directory: string }) {
     recents.touchFolder(target.directory)
@@ -53,8 +57,8 @@ export function DialogStart() {
     ))
   }
 
-  if (!keyReady() && !hasOpenRouterKey()) {
-    return <DialogOpenRouter location={currentLocation()} onConnected={() => setKeyReady(true)} />
+  if (!providerReady() && !hasProvider()) {
+    return <DialogIntegration title="Connect a provider" onConnected={() => setProviderReady(true)} />
   }
 
   function chat() {

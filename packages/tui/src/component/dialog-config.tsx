@@ -5,6 +5,7 @@ import { useThemes } from "../context/theme"
 import { useDialog, type DialogContext } from "../ui/dialog"
 import { DialogSelect, DialogSelectChoice } from "../ui/dialog-select"
 import { useToast } from "../ui/toast"
+import { DialogIntegration } from "./dialog-integration"
 import { DialogOpenRouterSettings } from "./dialog-openrouter"
 import { DialogThemeList } from "./dialog-theme-list"
 
@@ -386,6 +387,16 @@ export const settings: Setting[] = [
     default: process.platform === "win32" ? "manual" : "select",
     values: ["manual", "select"],
     keywords: ["selection", "clipboard"],
+  },
+  {
+    title: "Providers & API keys",
+    category: "Integrations",
+    path: ["providers"],
+    description: "Connect Anthropic, OpenAI, Google, OpenRouter, Copilot, or another provider",
+    default: undefined,
+    keywords: ["provider", "integrations", "api key", "anthropic", "claude", "openai", "chatgpt", "gemini", "google", "openrouter", "copilot", "login"],
+    action: true,
+    open: (dialog) => dialog.replace(() => <DialogIntegration />),
   },
   {
     title: "OpenRouter API key",

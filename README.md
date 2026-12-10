@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://opencode.ai">
+  <a href="https://github.com/voltcli/volt">
     <picture>
       <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
       <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
@@ -7,43 +7,13 @@
     </picture>
   </a>
 </p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Upstream build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
-
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+<p align="center">The open source AI coding agent for Windows.</p>
 
 ---
 
 ### About
 
-Volt is a community fork of [OpenCode](https://opencode.ai), the open source AI coding agent. It keeps the same session engine, providers, tools, plugins, and configuration format, with the Volt terminal UI and CLI branding.
+Volt is a standalone AI coding agent that runs in your terminal and works directly in your project. It uses your own API key from [OpenRouter](https://openrouter.ai), Anthropic (Claude), OpenAI (ChatGPT), Google (Gemini), GitHub Copilot, or another supported provider. There is nothing else to install and no Volt account.
 
 ### Download for Windows
 
@@ -51,89 +21,74 @@ Download the latest portable `Volt.exe` directly from GitHub Releases:
 
 [Download Volt for Windows](https://github.com/voltcli/volt/releases/latest/download/Volt.exe)
 
-No npm account, Node.js installation, or installer is required. The release download works independently of npm.
+No installer, Node.js, or administrator access is required.
 
-Or install it from PowerShell without administrator access:
+Or install it from PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/voltcli/volt/main/install.ps1 | iex"
 ```
 
-This installs `Volt.exe` under `%LOCALAPPDATA%\Volt` and adds that folder to your user `PATH`.
+The installer puts `Volt.exe` in `%LOCALAPPDATA%\Volt` and adds that folder to your user `PATH`. Open a new terminal afterwards and check it:
 
-### Run from source
-
-```bash
-bun install
-bun run dev
+```powershell
+volt --version
 ```
 
-The TUI can also be opened in a specific directory:
+### Update
 
-```bash
-bun run dev /path/to/project
+Run the same PowerShell command again. It stops a running Volt if needed, removes the previous `Volt.exe`, and replaces it with the latest release. Your sessions, settings, and API key are kept. There is no separate updater.
+
+To install or reinstall a specific version:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/voltcli/volt/main/install.ps1))) -Version 2.4.6"
 ```
 
-### CLI
+### First run
 
-The installed command is `volt`:
+The first time it starts, Volt asks you to connect a provider. Choose OpenRouter, Anthropic (Claude), OpenAI (ChatGPT), Google (Gemini), GitHub Copilot, or another integration, then paste an API key or sign in. Credentials are stored on your computer.
 
-```bash
-volt
-volt --help
-volt /path/to/project
+To add another provider, switch accounts, or remove a key later, open **Settings** → **Providers & API keys**, or type `/connect`. You can connect more than one provider and switch models at any time.
+
+### Usage
+
+```powershell
+volt                          # start in the current folder
+volt C:\path\to\project       # start in a specific project
+volt --help                   # list command-line options
 ```
 
-The package still includes an `opencode` bin alias for compatibility with existing scripts and integrations.
+- Type a request and press Enter.
+- Press `Tab` to switch between the **Build** and **Plan** agents.
+- Type `/help` to see the available commands, and `/exit` to quit.
 
-### Desktop App
-
-Volt's desktop application is built from `packages/desktop`:
-
-```bash
-bun run dev:desktop
-```
+**Build** is the default full-access agent. **Plan** is read-only: it denies file edits, asks before running shell commands, and is useful for exploring a codebase before changing it. A **General** subagent is available with `@general` for larger searches and multi-step work.
 
 ### Data and configuration
 
-New installations use platform-native Volt directories:
+Volt keeps its files in platform-native directories:
 
-- **Windows** - config in `%APPDATA%\volt`; data, cache, state and logs in `%LOCALAPPDATA%\volt`. The database is `%LOCALAPPDATA%\volt\volt.db`.
-- **macOS** - config, data and state in `~/Library/Application Support/volt`; cache in `~/Library/Caches/volt`. The database is `~/Library/Application Support/volt/volt.db`.
-- **Linux** - config in `~/.config/volt`, data in `~/.local/share/volt`, cache in `~/.cache/volt` and state in `~/.local/state/volt`. The database is `~/.local/share/volt/volt.db`.
+- **Windows** - config in `%APPDATA%\volt`; data, cache, state, and logs in `%LOCALAPPDATA%\volt`. The database is `%LOCALAPPDATA%\volt\volt.db`.
+- **macOS** - config, data, and state in `~/Library/Application Support/volt`; cache in `~/Library/Caches/volt`. The database is `~/Library/Application Support/volt/volt.db`.
+- **Linux** - config in `~/.config/volt`, data in `~/.local/share/volt`, cache in `~/.cache/volt`, and state in `~/.local/state/volt`. The database is `~/.local/share/volt/volt.db`.
 
-Explicit `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` values take precedence on every platform. `VOLT_CONFIG_DIR`, `VOLT_DATA_DIR`, `VOLT_CACHE_DIR`, `VOLT_STATE_DIR`, `VOLT_TMP_DIR` and `VOLT_DB` override individual paths. For compatibility, `OPENCODE_CONFIG_DIR`, `OPENCODE_TEST_HOME` and `OPENCODE_DB` are still read when the matching Volt variable is unset.
+Explicit `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, and `XDG_STATE_HOME` values take precedence. `VOLT_CONFIG_DIR`, `VOLT_DATA_DIR`, `VOLT_CACHE_DIR`, `VOLT_STATE_DIR`, `VOLT_TMP_DIR`, and `VOLT_DB` override individual paths.
 
-Volt checks each root separately. If a Volt root does not exist and the matching OpenCode root does, Volt keeps using the OpenCode directory in place, so existing sessions, settings, credentials, logs and databases are not moved, copied or deleted. An existing `opencode.db` is opened in place; a fresh installation creates `volt.db`.
+Volt checks each root separately. If a Volt root does not exist and the matching OpenCode root does, Volt keeps using the OpenCode directory, so existing sessions, settings, credentials, logs, and databases are not moved, copied, or deleted. An existing `opencode.db` is opened in place; a fresh installation creates `volt.db`.
 
-### Agents
-
-Volt includes two built-in agents you can switch between with the `Tab` key.
-
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
-
-A **general** subagent is included for complex searches and multistep tasks. Invoke it with `@general` in messages.
-
-### Documentation
-
-Configuration, providers, tools, plugins and the HTTP API follow the upstream protocol. See the [OpenCode documentation](https://opencode.ai/docs) and the [`specs/`](./specs) directory for the fork's current behavior.
-
-### Contributing
-
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) before submitting a pull request. Development checks run from the repository root:
+### Development
 
 ```bash
-bun run check
+bun install
+bun run dev            # run the TUI from source
+bun run check          # lint and type-check
 ```
 
 ### Upstream
 
-Volt is not built by the OpenCode team and is not affiliated with it. The OpenCode name, links, provider identifiers and package names remain in this repository where they are required for compatibility or to credit the upstream project.
+Volt is a community fork of [OpenCode](https://opencode.ai) and is not built by or affiliated with the OpenCode team. It keeps the same session engine, providers, tools, plugins, and configuration format.
 
----
+### License
 
-**Upstream community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+MIT. See [LICENSE](./LICENSE).

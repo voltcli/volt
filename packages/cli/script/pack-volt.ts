@@ -31,14 +31,14 @@ volt
 
 ## First run
 
-Volt asks for an OpenRouter API key before you can use it. Create one at
-https://openrouter.ai/settings/keys, paste it into the prompt, and Volt checks it with OpenRouter before saving it
-on your computer. The key is hidden while you type. After it is saved, Volt won't ask again.
+Volt asks you to connect a provider before you can use it. Choose OpenRouter, Anthropic (Claude), OpenAI (ChatGPT),
+Google (Gemini), GitHub Copilot, or another integration, then paste an API key or sign in. Credentials are stored on
+your computer, and Volt won't ask again.
 
-## Replace or remove the key
+## Add or remove providers
 
-Open **Settings**, choose **Integrations** → **OpenRouter API key**, then choose **Replace API key** or **Remove API
-key**. Removing the key returns Volt to the first-run prompt on the next launch.
+Open **Settings** → **Providers & API keys**, or type `/connect`. You can connect more than one provider, switch
+accounts, and remove keys there.
 
 This package is for Windows x64 only. It does not include an API key, source code, source maps, debug symbols or
 development files.
@@ -50,7 +50,7 @@ await writeFile(
     {
       name: "voltcli",
       version: pkg.version,
-      description: "Volt CLI: a terminal coding agent with OpenRouter setup",
+      description: "Volt CLI: a terminal coding agent for Windows",
       license: pkg.license,
       bin: { volt: "./bin/Volt.exe" },
       files: ["bin/Volt.exe", "README.md", "LICENSE"],

@@ -47,6 +47,7 @@ import {
 } from "../util/form"
 
 const INTEGRATION_PRIORITY: Record<string, number> = {
+  openrouter: 1,
   "google-ai-plan": 2,
   openai: 3,
   anthropic: 4,
@@ -97,7 +98,13 @@ export function connectionSummary(integration: IntegrationInfo) {
 }
 
 export function DialogIntegration(
-  props: { onConnected?: OnIntegrationConnected; integrationID?: string; autoConnect?: boolean } = {},
+  props: {
+    onConnected?: OnIntegrationConnected
+    integrationID?: string
+    autoConnect?: boolean
+    /** First run names the catalog by what it connects: providers. */
+    title?: string
+  } = {},
 ) {
   const data = useData()
   const currentLocation = useLocation()
@@ -156,7 +163,7 @@ export function DialogIntegration(
 
   return (
     <DialogSelect
-      title="Connect an integration"
+      title={props.title ?? "Connect an integration"}
       options={options()}
       emptyView={
         <box paddingLeft={DIALOG_LIST_INSET} paddingRight={DIALOG_LIST_INSET}>
