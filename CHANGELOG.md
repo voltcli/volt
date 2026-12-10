@@ -2,6 +2,12 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.4.9 — 2026-12-10
+
+### Bug fixes
+
+- Opening a folder on Windows now launches Explorer directly instead of going through Windows PowerShell. The old console child could reset the parent terminal's font or code page, turning the TUI into question marks and changing its text width.
+
 ## v2.4.8 — 2026-12-10
 
 ### Bug fixes
