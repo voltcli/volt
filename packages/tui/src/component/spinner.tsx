@@ -4,10 +4,10 @@ import { useConfig } from "../config"
 import { onAnimationTick, type JSX } from "@opentui/solid"
 import type { RGBA } from "@opentui/core"
 import "./spinner-renderable"
-import { SPINNER_FRAMES } from "./spinner-frames"
+import { SPINNER_FRAMES, SPINNER_IDLE } from "./spinner-frames"
 import { ShimmerText } from "./shimmer-text"
 
-export { SPINNER_FRAMES } from "./spinner-frames"
+export { SPINNER_FRAMES, SPINNER_IDLE } from "./spinner-frames"
 
 export function Spinner(props: { children?: JSX.Element; color?: RGBA; shimmer?: RGBA }) {
   const theme = useTheme()
@@ -24,7 +24,7 @@ export function Spinner(props: { children?: JSX.Element; color?: RGBA; shimmer?:
   return (
     <Show
       when={config.animations ?? true}
-      fallback={<text fg={color()}>{props.children ? <>⋯ {props.children}</> : "⋯"}</text>}
+      fallback={<text fg={color()}>{props.children ? <>{SPINNER_IDLE} {props.children}</> : SPINNER_IDLE}</text>}
     >
       <Show
         when={props.shimmer}

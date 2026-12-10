@@ -395,7 +395,7 @@ function normalizeCompaction(
   unsupportedIfPresent(input.compaction, "tail_turns", ["compaction", "tail_turns"], diagnostics)
   unsupportedIfPresent(input.compaction, "prune", ["compaction", "prune"], diagnostics)
   const result: Record<string, unknown> = {}
-  for (const key of ["auto", "background", "threshold", "target", "summary"] as const) {
+  for (const key of ["auto", "background", "threshold", "target", "summary", "local"] as const) {
     if (!own(input.compaction, key)) continue
     const value = decodeEncoded(
       ConfigCompaction.Info.fields[key],

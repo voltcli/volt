@@ -2,6 +2,21 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.4.7 — 2026-12-10
+
+### Highlights
+
+- **Local compression**: Set `"compaction": { "local": true }` to shorten older tool output, long text, reasoning, and images before each request without calling a summary model. The newest 15,000 tokens stay verbatim by default, and session history is not changed.
+- **Windows text fix**: Volt now switches Windows consoles to UTF-8 and uses ASCII spinner frames, so characters that previously appeared as `?` render correctly on Windows 10 and 11.
+
+### Core
+
+- Added the opt-in `compaction.local` setting. Local compression deterministically trims older request content while preserving message structure, and recalculates the prompt estimate after trimming.
+
+### TUI
+
+- Replaced Braille spinner frames with ASCII frames on Windows and added the UTF-8 console setup at CLI startup.
+
 ## v2.4.5 — 2026-12-04
 
 ### Highlights

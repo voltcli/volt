@@ -78,6 +78,7 @@ export const compaction = observer({
             ? {}
             : { resetThreshold: entry.info.compaction.reset.threshold }),
           ...(entry.info.compaction.keep?.tokens === undefined ? {} : { keep: entry.info.compaction.keep.tokens }),
+          ...(entry.info.compaction.local === undefined ? {} : { local: entry.info.compaction.local }),
         })
       }
     }),

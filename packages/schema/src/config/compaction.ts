@@ -58,4 +58,8 @@ export class Info extends Schema.Class<Info>("Config.Compaction")({
   summary: Summary.pipe(optional).annotate({
     description: "How much detail compaction summaries keep (default: standard).",
   }),
+  local: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Shorten older conversation text, tool output, reasoning, and media locally before each model request, without a summary call (default: false). The newest `keep` tokens stay verbatim.",
+  }),
 }) {}

@@ -9,6 +9,7 @@ import {
   type LLMRequest,
   Message,
   type ToolEntry,
+  type ToolResultPart,
   UnknownProviderError,
   type Usage,
 } from "@opencode/ai/effect"
@@ -64,6 +65,8 @@ export type Settings = {
   resetThreshold?: number | string
   /** How much detail summaries keep. */
   summary: SummaryDetail
+  /** Shorten older request content locally instead of sending it in full. */
+  local: boolean
 }
 
 export type Editor = {
@@ -87,6 +90,8 @@ export type Outcome =
 
 export interface Interface extends State.Transformable<Editor> {
   readonly compact: (trigger: Trigger) => Effect.Effect<Outcome>
+  /** Shorten older request content when `local` is on; the newest `keep` tokens stay verbatim. */
+  readonly compress: <M extends Message>(messages: ReadonlyArray<M>) => ReadonlyArray<M>
   /**
    * Starts a background summary when the context nears the threshold. Never waits for it. Loads `context` only when
    * background summaries are on. `estimate`, when given, is `estimatePrompt` of the loaded context.
@@ -313,7 +318,7 @@ export const layer = Layer.effect(
 
     const state = State.create<Settings, Editor>({
       name: "session-compaction",
-      initial: () => ({ auto: true, keep: 15_000, background: true, reset: false, summary: "standard" }),
+      initial: () => ({ auto: true, keep: 15_000, background: true, reset: false, summary: "standard", local: false }),
       editor: (settings) => ({
         configure: (update) => {
           Object.assign(settings, update)
@@ -1067,6 +1072,7 @@ export const layer = Layer.effect(
     return Service.of({
       transform: state.transform,
       reload: state.reload,
+      compress: (messages) => compressMessages(messages, state.get()),
       // A manual compaction settles through its `/compact` inbox item, which the runner owns.
       compact: (trigger) =>
         compact(trigger).pipe(
@@ -1446,7 +1452,91 @@ const fitOutput = (request: LLMRequest, limit: SessionContext.Loaded["model"]["l
   return { ...request, maxTokens }
 }
 
-const estimateRequest = (request: Pick<LLMRequest, "system" | "tools" | "messages">) =>
+/** Characters kept from each end of older text and tool output that local compression shortens. */
+const LOCAL_TOOL_CLIP = 2_000
+const LOCAL_TEXT_CLIP = 8_000
+
+/**
+ * Keeps the newest `keep` tokens verbatim and shortens what came before. It never drops messages: tool calls and
+ * their results stay paired, and the provider sees the same conversation structure with smaller payloads.
+ */
+const compressMessages = <M extends Message>(
+  messages: ReadonlyArray<M>,
+  settings: Pick<Settings, "local" | "keep">,
+): ReadonlyArray<M> => {
+  if (!settings.local || messages.length < 2) return messages
+  let tokens = 0
+  let start = 0
+  for (let index = messages.length - 1; index > 0; index--) {
+    tokens += estimateMessage(messages[index])
+    if (tokens >= settings.keep) {
+      start = index
+      break
+    }
+  }
+  if (start === 0) return messages
+  const compressed = messages.map((message, index) => (index < start ? compressMessage(message) : message))
+  return compressed.some((message, index) => message !== messages[index]) ? compressed : messages
+}
+
+const compressMessage = <M extends Message>(message: M): M => {
+  if (message.role === "system") return message
+  const content = message.content.flatMap(compressPart)
+  if (content.length === 0)
+    return message.role === "assistant"
+      ? { ...message, content: [{ type: "text", text: "[Earlier reasoning omitted by local compression.]" }] }
+      : message
+  return content.length === message.content.length && content.every((part, index) => part === message.content[index])
+    ? message
+    : { ...message, content }
+}
+
+const compressPart = (part: ContentPart): ReadonlyArray<ContentPart> => {
+  if (part.type === "reasoning") return []
+  if (part.type === "media")
+    return [{ type: "text", text: `[${part.filename ?? "media"} omitted by local compression]` }]
+  if (part.type === "text") {
+    const text = clipLocally(part.text, LOCAL_TEXT_CLIP)
+    return text === part.text ? [part] : [{ ...part, text }]
+  }
+  if (part.type === "tool-result") {
+    const result = compressToolResult(part.result)
+    return result === part.result ? [part] : [{ ...part, result }]
+  }
+  return [part]
+}
+
+const compressToolResult = (result: ToolResultPart["result"]): ToolResultPart["result"] => {
+  if (result.type === "text") {
+    if (typeof result.value !== "string") return result
+    const value = clipLocally(result.value, LOCAL_TOOL_CLIP)
+    return value === result.value ? result : { ...result, value }
+  }
+  if (result.type === "json") {
+    const value = JSON.stringify(result.value) ?? ""
+    return value.length > LOCAL_TOOL_CLIP * 2 + 200
+      ? { type: "text", value: clipLocally(value, LOCAL_TOOL_CLIP) }
+      : result
+  }
+  if (result.type === "content") {
+    const value = result.value.map((content) => {
+      if (content.type !== "text")
+        return { type: "text" as const, text: `[${content.name ?? content.uri} omitted by local compression]` }
+      const text = clipLocally(content.text, LOCAL_TOOL_CLIP)
+      return text === content.text ? content : { ...content, text }
+    })
+    return value.some((content, index) => content !== result.value[index]) ? { ...result, value } : result
+  }
+  return result
+}
+
+const clipLocally = (text: string, limit: number) => {
+  if (text.length <= limit * 2 + 200) return text
+  const omitted = text.length - limit * 2
+  return `${text.slice(0, limit)}\n\n[... ${omitted} characters omitted by local compression ...]\n\n${text.slice(-limit)}`
+}
+
+export const estimateRequest = (request: Pick<LLMRequest, "system" | "tools" | "messages">) =>
   request.system.reduce((sum, part) => sum + Token.estimate(part.text), 0) +
   request.tools.reduce((sum, tool) => sum + estimateTool(tool), 0) +
   request.messages.reduce((sum, message) => sum + estimateMessage(message), 0)

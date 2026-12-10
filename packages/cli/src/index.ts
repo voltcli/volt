@@ -32,6 +32,13 @@ const noProxy = [
 process.env.NO_PROXY = noProxy
 process.env.no_proxy = noProxy
 
+// Windows consoles otherwise decode the UTF-8 bytes from the TUI with their legacy code page, turning
+// characters such as the spinner and arrows into question marks. `chcp` switches this console to UTF-8.
+if (process.platform === "win32" && process.stdout.isTTY) {
+  const chcp = Bun.which("chcp.com")
+  if (chcp) Bun.spawnSync([chcp, "65001"], { stdout: "ignore", stderr: "ignore" })
+}
+
 ensurePluginRuntime()
 
 if (process.env.OPENCODE_SSH_ASKPASS_PORT) {

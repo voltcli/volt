@@ -21,6 +21,7 @@ import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
 import { Job } from "../../job.js"
 import { SessionHistory } from "../history.js"
+import { SessionHookMessage } from "../hook-message.js"
 import { SessionModelRequest } from "../model-request.js"
 import { SessionModelTransport } from "../model-transport.js"
 import { SessionMessage } from "../message.js"
@@ -303,6 +304,19 @@ const layer = Layer.effect(
           initial: loaded.initial,
           messages: loaded.messages,
         })
+        const compressed = compaction.compress<SessionHookMessage.RequestMessage>(transcript.messages)
+        const messages = compressed === transcript.messages ? transcript.messages : [...compressed]
+        const inputTokens =
+          compressed === transcript.messages
+            ? estimate
+            : {
+                measured: 0,
+                estimated: SessionCompaction.estimateRequest({
+                  system: transcript.system,
+                  tools: loaded.tools.definitions,
+                  messages,
+                }),
+              }
         const prepared = yield* context.request
           .primary({
             session: loaded.session,
@@ -310,13 +324,11 @@ const layer = Layer.effect(
             model: loaded.model,
             tools: loaded.tools,
             system: transcript.system,
-            messages: stepLimitReached
-              ? [...transcript.messages, Message.assistant(MAX_STEPS_PROMPT)]
-              : transcript.messages,
+            messages: stepLimitReached ? [...messages, Message.assistant(MAX_STEPS_PROMPT)] : messages,
             // Keep tool definitions on the final Step to preserve the provider's cached prefix.
             toolChoice: stepLimitReached ? "none" : undefined,
             webSocket: "session",
-            inputTokens: estimate,
+            inputTokens,
           })
           .pipe(
             // The hook event holds every message from before images are bounded, screenshots included, and is a separate

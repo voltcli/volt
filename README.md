@@ -42,7 +42,7 @@ Run the same PowerShell command again. It stops a running Volt if needed, remove
 To install or reinstall a specific version:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/voltcli/volt/main/install.ps1))) -Version 2.4.6"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/voltcli/volt/main/install.ps1))) -Version 2.4.7"
 ```
 
 ### First run
@@ -76,6 +76,22 @@ Volt keeps its files in platform-native directories:
 Explicit `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, and `XDG_STATE_HOME` values take precedence. `VOLT_CONFIG_DIR`, `VOLT_DATA_DIR`, `VOLT_CACHE_DIR`, `VOLT_STATE_DIR`, `VOLT_TMP_DIR`, and `VOLT_DB` override individual paths.
 
 Volt checks each root separately. If a Volt root does not exist and the matching OpenCode root does, Volt keeps using the OpenCode directory, so existing sessions, settings, credentials, logs, and databases are not moved, copied, or deleted. An existing `opencode.db` is opened in place; a fresh installation creates `volt.db`.
+
+### Local compression
+
+Local compression reduces the size of each model request without calling another model. It keeps the newest 15,000 tokens of the conversation verbatim, then shortens older tool output, long text, reasoning, and images before sending. Your session history is not changed.
+
+It is off by default. Turn it on in `opencode.json` (or `opencode.jsonc`) in the config directory:
+
+```json
+{
+  "compaction": {
+    "local": true
+  }
+}
+```
+
+The protected tail follows `compaction.keep.tokens`. For example, `{ "compaction": { "local": true, "keep": { "tokens": 30000 } } }` keeps the newest 30,000 tokens untouched. Local compression uses no summary model and costs no extra tokens.
 
 ### Development
 

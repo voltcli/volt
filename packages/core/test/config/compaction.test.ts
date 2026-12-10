@@ -1,6 +1,6 @@
 import { TestAI } from "@opencode/ai/testing"
 import { describe, expect } from "bun:test"
-import { LanguageModel, StreamEvent } from "@opencode/ai/effect"
+import { LanguageModel, Message, StreamEvent } from "@opencode/ai/effect"
 import { OpenAIChat } from "@opencode/ai/internal/protocols"
 import { Bus } from "@opencode/core/bus"
 import { Config } from "@opencode/core/config"
@@ -56,6 +56,30 @@ const it = testEffect(
   ),
 )
 describe("ConfigObservers.compaction", () => {
+  it.live("shortens older request content when local compression is enabled", () =>
+    Effect.gen(function* () {
+      const config = yield* Config.Test
+      const bus = yield* Bus.Service
+      yield* config.setEntries([
+        new Document({
+          type: "document",
+          info: new Info({
+            compaction: new ConfigCompaction.Info({ local: true, keep: new ConfigCompaction.Keep({ tokens: 0 }) }),
+          }),
+        }),
+      ])
+      yield* ConfigObservers.compaction.effect(host({ event: { subscribe: () => bus.subscribe(Event.Updated) } }))
+
+      const compaction = yield* SessionCompaction.Service
+      const messages = [Message.user("x".repeat(20_000)), Message.user("latest")]
+      const compressed = compaction.compress(messages)
+
+      expect(compressed).toHaveLength(2)
+      expect(Message.text(compressed[0]!)).toContain("characters omitted by local compression")
+      expect(compressed[1]).toBe(messages[1]!)
+    }),
+  )
+
   it.live("merges settings and reloads changed config", () =>
     Effect.gen(function* () {
       const compaction = yield* SessionCompaction.Service
