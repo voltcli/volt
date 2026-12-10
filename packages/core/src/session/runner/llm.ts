@@ -279,6 +279,7 @@ const layer = Layer.effect(
       let recoverOverflow = true
       let recoverSignature = true
       let recoverContinuation = true
+      let outputBudget: number | undefined
       let retryAttempt: number | undefined
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
@@ -341,6 +342,13 @@ const layer = Layer.effect(
               executeTool: prepared.executeTool,
             })),
           )
+        const request =
+          outputBudget === undefined
+            ? prepared.request
+            : {
+                ...prepared.request,
+                maxTokens: Math.min(prepared.request.maxTokens ?? outputBudget, outputBudget),
+              }
         const activeCwd = yield* cwd.current(sessionID)
         const endsTurnTool =
           (yield* flags.enabled("codemode_agents")) &&
@@ -360,6 +368,7 @@ const layer = Layer.effect(
             model: loaded.model,
             prepared: {
               ...prepared,
+              request,
               // A tool call can arrive during a reload; its permission check reads the session's agent.
               executeTool: (call) => plugins.awaitActivation.pipe(Effect.andThen(prepared.executeTool(call))),
             },
@@ -453,6 +462,10 @@ const layer = Layer.effect(
           }),
           RequireSignature: Effect.fnUntraced(function* () {
             recoverSignature = false
+          }),
+          OutputBudget: Effect.fnUntraced(function* (outcome) {
+            outputBudget = outcome.maxTokens
+            initial = loaded
           }),
           RecoverFull: Effect.fnUntraced(function* () {
             recoverContinuation = false

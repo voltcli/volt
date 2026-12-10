@@ -14,6 +14,7 @@ import {
   InvalidProviderOutputError,
   InvalidRequestError,
   RateLimitError,
+  QuotaExceededError,
   UnknownProviderError,
   type UserMessage,
   TextPart,
@@ -4310,6 +4311,26 @@ describe("SessionRunnerLLM", () => {
     // 1% of the window stays unused, since strict providers reject a request that overshoots it by a few tokens.
     expect(s.requests[1]?.maxTokens).toBeLessThan(99_000 - 50_000)
     expect(s.requests[1]?.maxTokens).toBeGreaterThan(99_000 - 50_000 - 200)
+  })
+
+  scenario("retries with the affordable output budget OpenRouter reports", function* (s) {
+    yield* s.llm.push(
+      TestLLM.failAfter(
+        new AIError({
+          reason: new QuotaExceededError({
+            message:
+              "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 4,096.",
+          }),
+        }),
+      ),
+      TestLLM.text("Recovered", "text-affordable-output"),
+    )
+    yield* s.runPrompt("Question")
+
+    expect(s.requests).toHaveLength(2)
+    expect(s.requests[0]?.maxTokens).toBe(32_000)
+    expect(s.requests[1]?.maxTokens).toBe(4_096)
+    expect((yield* s.context).at(-1)).toMatchObject({ type: "assistant", finish: "stop" })
   })
 
   scenario("caps the output limit a large model advertises", function* (s) {

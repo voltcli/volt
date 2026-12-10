@@ -38,6 +38,7 @@ export type Outcome = Data.TaggedEnum<{
   RecoverFull: {}
   Compacted: {}
   RequireSignature: {}
+  OutputBudget: { readonly maxTokens: number }
   OutputLimit: { readonly needsContinuation: boolean }
 }>
 export const Outcome = Data.taggedEnum<Outcome>()
@@ -265,6 +266,21 @@ export const make = Effect.gen(function* () {
           return Outcome.RequireSignature()
         }
 
+        if (!publisher.record().outputStarted && streamFailure instanceof AIError) {
+          const affordable = affordableOutput(streamFailure)
+          const current = input.prepared.request.maxTokens
+          if (affordable !== undefined && (current === undefined || affordable < current)) {
+            yield* Effect.logWarning("provider rejected the output budget; retrying with fewer tokens", {
+              sessionID: input.sessionID,
+              model: input.model.ref,
+              requested: current,
+              affordable,
+              message: streamFailure.message,
+            })
+            return Outcome.OutputBudget({ maxTokens: affordable })
+          }
+        }
+
         const recorded = publisher.record()
         const contentFiltered =
           Exit.isSuccess(stream) && recorded.finish?.finish === "content-filter" ? recorded.failure : undefined
@@ -416,6 +432,18 @@ const sendsEmptySignature = (request: LLMRequest, key: string) =>
         (part) => part.type === "reasoning" && part.text.trim() !== "" && part.native?.[key]?.signature === "",
       ),
   )
+
+/**
+ * OpenRouter prices the whole requested output before it runs the request. When the key's remaining credit cannot
+ * cover it, the 402 names the largest budget it can afford. Parse that so the runner can retry once with it.
+ */
+const affordableOutput = (failure: AIError) => {
+  const body = "body" in failure.reason && typeof failure.reason.body === "string" ? failure.reason.body : ""
+  const match = /can only afford\s+([\d,]+)/i.exec(`${failure.reason.message}\n${body}`)
+  if (!match) return
+  const tokens = Number(match[1].replaceAll(",", ""))
+  return Number.isSafeInteger(tokens) && tokens > 0 ? tokens : undefined
+}
 
 const isInterruptedStream = (failure: AIError) => {
   if (failure.reason._tag === "InvalidProviderOutput") return failure.reason.classification === "incomplete-stream"

@@ -56,6 +56,8 @@ const patterns = [
   /range of input length should be/i,
   /too many tokens/i,
   /token limit exceeded/i,
+  // OpenRouter's per-key prompt limit, reported on a 402.
+  /prompt tokens limit exceeded/i,
   /request_too_large/i,
 ]
 

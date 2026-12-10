@@ -2,6 +2,13 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.4.8 — 2026-12-10
+
+### Bug fixes
+
+- OpenRouter 402 responses that say `You requested up to X tokens, but can only afford Y` now retry the request with `Y` output tokens instead of failing the turn. If OpenRouter reports that nothing is affordable, the original message still explains that the key needs more credit.
+- OpenRouter's per-key `Prompt tokens limit exceeded` rejection is treated as context overflow, so Volt compacts the conversation and retries instead of stopping.
+
 ## v2.4.7 — 2026-12-10
 
 ### Highlights

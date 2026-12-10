@@ -1,5 +1,5 @@
 import { expect } from "bun:test"
-import { ai, LanguageModel, StreamEvent } from "@opencode/ai/effect"
+import { ai, AIError, LanguageModel, QuotaExceededError, StreamEvent } from "@opencode/ai/effect"
 import { OpenAIChat } from "@opencode/ai/internal/protocols"
 import { TestLLM } from "@opencode/ai/testing"
 import { Agent } from "@opencode/core/agent"
@@ -165,6 +165,63 @@ for (const fixture of [
     }),
   )
 }
+
+it.effect("uses the affordable output budget OpenRouter reports instead of failing the step", () =>
+  Effect.gen(function* () {
+    const llm = yield* TestLLM.Test
+    const sessionID = Session.ID.create()
+    const steps = yield* SessionStep.make.pipe(
+      Effect.provide(
+        Layer.mock(Snapshot.Service)({
+          capture: () => Effect.succeed(undefined),
+          files: () => Effect.succeed([]),
+        }),
+      ),
+    )
+    const model = SessionRunnerModel.resolved(
+      LanguageModel.make({
+        id: "test-model",
+        provider: "openrouter",
+        api: OpenAIChat.api.with({ baseURL: "https://openrouter.ai/api/v1", metadataKey: "openai" }),
+      }),
+      {
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        limit: { context: 200_000, output: 32_000 },
+        cost: [],
+      },
+    )
+    yield* llm.push(
+      TestLLM.failAfter(
+        new AIError({
+          reason: new QuotaExceededError({
+            message:
+              "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 4,096. To increase, visit https://openrouter.ai/settings/keys",
+          }),
+        }),
+      ),
+    )
+
+    const outcome = yield* steps.attempt({
+      isLocationClosed: () => false,
+      sessionID,
+      assistantMessageID: SessionMessage.ID.create(),
+      agent: Agent.defaultID,
+      model,
+      prepared: {
+        retry: () => Effect.void,
+        request: ai.request({ model: model.model, prompt: "Hello", maxTokens: 32_000 }),
+        options: {},
+        executeTool: () => Effect.die("no tools"),
+      },
+      retry: () => Effect.die("the affordable budget is not a retry"),
+      recoverContinuation: true,
+      recoverOverflow: Effect.succeed(false),
+      recoverSignature: Effect.succeed(false),
+    })
+
+    expect(outcome).toEqual(SessionStep.Outcome.OutputBudget({ maxTokens: 4_096 }))
+  }),
+)
 
 it.effect("records the cost the endpoint reports instead of the catalog price", () =>
   Effect.gen(function* () {
