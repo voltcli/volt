@@ -67,6 +67,7 @@ const ESTIMATE_ERROR = 0.15
 // tokens more than we do (chat template, tool schemas), and strict ones reject input plus output past the window.
 // Compaction sizes its summary against its own reserve instead.
 const WINDOW_HEADROOM = 0.01
+const TITLE_OUTPUT_BUDGET = 4_096
 // Never ask for less; only reachable with automatic compaction off, since it keeps the window from filling this far.
 const OUTPUT_TOKEN_MIN = 1_024
 
@@ -384,7 +385,12 @@ export const layer = Layer.effect(
               ? { maxTokens: outputLimit(model.limit, input.inputTokens, WINDOW_HEADROOM) }
               : kind === "compaction"
                 ? { maxTokens: outputLimit(model.limit, input.inputTokens) }
-                : {},
+                : kind === "title"
+                  // A title is one short line, and providers such as OpenRouter reserve the requested output
+                  // against the account's credit. Without a limit they reserve the model default, which can
+                  // block the first turn on a small balance.
+                  ? { maxTokens: TITLE_OUTPUT_BUDGET }
+                  : {},
         },
         Object.fromEntries(Array.from(given, ([d, t]) => [t.name, d])),
       )

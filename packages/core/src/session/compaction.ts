@@ -100,6 +100,8 @@ export interface Interface extends State.Transformable<Editor> {
     context: Effect.Effect<SessionContext.Loaded, E>,
     estimate?: Estimate,
   ) => Effect.Effect<void, E>
+  /** Drops a held background summary; an in-flight budget rejection means its hold may be blocking the next step. */
+  readonly abandon: (sessionID: SessionContext.Loaded["session"]["id"]) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionCompaction") {}
@@ -1084,6 +1086,13 @@ export const layer = Layer.effect(
           Effect.ensuring(Effect.sync(() => spent.delete(trigger.context.session.id))),
         ),
       precompute,
+      abandon: (sessionID) =>
+        Effect.gen(function* () {
+          const held = precomputed.get(sessionID)
+          if (!held) return
+          precomputed.delete(sessionID)
+          yield* Fiber.interrupt(held.fiber)
+        }),
     })
   }),
 )

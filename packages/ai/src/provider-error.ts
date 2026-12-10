@@ -66,6 +66,10 @@ const payloadPatterns = [/request entity too large/i, /payload too large/i, /req
 // OpenRouter's in-flight spending budget: running paid requests hold the account's credit until they settle,
 // so the same request is expected to go through later.
 const IN_FLIGHT_BUDGET_TEXT = /in[-_ ]?flight[-_ ](?:spending[-_ ])?budget|in[-_ ]?flight[-_ ]requests/i
+// The other OpenRouter 402: one request is estimated to cost more than the whole budget, so repeating it cannot help.
+const WEIGHT_EXCEEDS_BUDGET = /weight_exceeds_budget/i
+// Metadata values from the same 402 that decide which case it is even when the message wording is ambiguous.
+const IN_FLIGHT_BUDGET_METADATA = /in_flight_budget_exhausted|openrouter_in_flight_budget/i
 
 const exclusions = [
   /^(throttling error|service unavailable):/i,
@@ -252,7 +256,15 @@ export function classifyProviderFailure(input: ProviderFailure): AIError["reason
     codes.some((code) => QUOTA_CODES.has(code)) ||
     (input.status === 429 && QUOTA_TEXT.test(text))
   ) {
-    if (IN_FLIGHT_BUDGET_TEXT.test(text))
+    // A request whose own estimate exceeds the budget is reported under `openrouter_credits` too, so check its
+    // reason before the transient case, whose message also mentions the in-flight budget.
+    if (WEIGHT_EXCEEDS_BUDGET.test(text))
+      return new QuotaExceededError({
+        ...details,
+        retryAfterMs: input.retryAfterMs,
+        classification: "request-too-large",
+      })
+    if (IN_FLIGHT_BUDGET_METADATA.test(text) || IN_FLIGHT_BUDGET_TEXT.test(text))
       return new QuotaExceededError({
         ...details,
         retryAfterMs: input.retryAfterMs,

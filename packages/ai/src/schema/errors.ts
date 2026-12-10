@@ -86,8 +86,9 @@ export class QuotaExceededError extends Schema.TaggedError<QuotaExceededError>("
   {
     ...ReasonFields,
     retryAfterMs: Schema.optional(NonNegativeInt),
-    // OpenRouter's in-flight spending budget: other paid requests hold the credit, so the hold clears on its own.
-    classification: Schema.optional(Schema.Literals(["in-flight-budget"])),
+    // OpenRouter's credit limits: a filled in-flight budget clears on its own, while a request that alone
+    // exceeds the budget has to ask for less output instead.
+    classification: Schema.optional(Schema.Literals(["in-flight-budget", "request-too-large"])),
   },
 ) {}
 

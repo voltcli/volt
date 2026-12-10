@@ -281,6 +281,23 @@ export const make = Effect.gen(function* () {
             })
             return Outcome.OutputBudget({ maxTokens: affordable })
           }
+          // OpenRouter's other 402 says this request's own estimate exceeds the whole in-flight budget. The
+          // estimate includes the output reservation, so ask for little output once instead of retrying the same
+          // request; a rejection below the floor means the prompt itself is too large and only credit helps.
+          if (
+            streamFailure.reason._tag === "QuotaExceeded" &&
+            streamFailure.reason.classification === "request-too-large" &&
+            (current === undefined || current > TIGHT_OUTPUT_BUDGET)
+          ) {
+            yield* Effect.logWarning("provider rejected the request as too large for the credit budget", {
+              sessionID: input.sessionID,
+              model: input.model.ref,
+              requested: current,
+              retrying: TIGHT_OUTPUT_BUDGET,
+              message: streamFailure.message,
+            })
+            return Outcome.OutputBudget({ maxTokens: TIGHT_OUTPUT_BUDGET })
+          }
         }
 
         const recorded = publisher.record()
@@ -454,9 +471,13 @@ const affordableOutput = (failure: AIError) => {
 
 /**
  * OpenRouter prices its in-flight credit hold from the requested output. Retrying with half of it fits under a
- * tighter budget while other requests keep the account busy; a floor keeps tool calls from being cut short.
+ * tighter budget while other requests keep the account busy. The floor is low because a rejection at the floor
+ * means the hold itself cannot fit; a longer wait, or more credit, is then the only way through.
  */
-const IN_FLIGHT_OUTPUT_FLOOR = 4_096
+const IN_FLIGHT_OUTPUT_FLOOR = 1_024
+
+/** The output budget for a request whose own estimate is already over OpenRouter's whole in-flight budget. */
+const TIGHT_OUTPUT_BUDGET = 1_024
 
 const inFlightOutputBudget = (failure: AIError | undefined, maxTokens: number | undefined) => {
   if (failure?.reason._tag !== "QuotaExceeded" || failure.reason.classification !== "in-flight-budget") return undefined

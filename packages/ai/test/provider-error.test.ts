@@ -749,6 +749,20 @@ describe("provider error rawBody classification", () => {
     ).toBe(false)
   })
 
+  test("does not retry OpenRouter's single-request credit rejection", () => {
+    const message = "This request would exceed your available credits. Lower max_tokens or add credits."
+    const rawBody = JSON.stringify({
+      error: {
+        code: 402,
+        message,
+        metadata: { reason: "weight_exceeds_budget", limit_source: "openrouter_credits" },
+      },
+    })
+    const reason = classifyProviderFailure({ message, status: 402, rawBody })
+    expect(reason).toMatchObject({ _tag: "QuotaExceeded", classification: "request-too-large" })
+    expect(new AIError({ reason }).isRetryable).toBe(false)
+  })
+
   test("classifies overflow signals buried in the raw payload when the summary is vague", () => {
     const reason = classifyProviderFailure({
       message: "Request failed",

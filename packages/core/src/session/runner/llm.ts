@@ -410,6 +410,9 @@ const layer = Layer.effect(
           }),
           Retry: Effect.fnUntraced(function* (outcome) {
             retryAttempt = outcome.decision.attempt
+            // An in-flight budget rejection means other requests hold the account's credit. Our own background
+            // summary is often one of them, so drop it before waiting instead of retrying behind it.
+            if (outcome.outputBudget !== undefined) yield* compaction.abandon(sessionID)
             if (outcome.outputBudget !== undefined) outputBudget = outcome.outputBudget
             yield* retry
               .wait({

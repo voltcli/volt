@@ -39,6 +39,25 @@ const schedule = Schedule.max([
 // something answered, so it is the server's state.
 const UNREACHABLE_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN"])
 export const UNREACHABLE_WINDOW = Duration.hours(1)
+// OpenRouter's in-flight spending budget clears when the requests holding it settle. A background summary can
+// hold it for a minute or more, so this waits on its own allowance instead of spending the general one in ~84s.
+const IN_FLIGHT_OUTPUT_WINDOW = Duration.minutes(5)
+
+const isInFlightBudget = (error: AIError) =>
+  error.reason._tag === "QuotaExceeded" && error.reason.classification === "in-flight-budget"
+
+const inFlightSchedule = Schedule.max([
+  Schedule.min([Schedule.exponential("3 seconds"), Schedule.spaced("20 seconds")]),
+  Schedule.during(IN_FLIGHT_OUTPUT_WINDOW),
+]).pipe(
+  Schedule.jittered,
+  Schedule.setInputType<Input>(),
+  Schedule.modifyDelay(({ input, duration: delay }) => {
+    const minimum = retryAfter(input)
+    const duration = minimum === undefined ? delay : Duration.max(delay, Duration.millis(minimum))
+    return Effect.succeed(Duration.millis(Math.ceil(Duration.toMillis(duration))))
+  }),
+)
 const UNREACHABLE_GAP_MAX = 30_000
 
 /** Whether the failure says this machine has no network path to the provider's host. */
@@ -64,15 +83,20 @@ const MAX_TIMEOUT_RETRIES = 3
 export const policy = Effect.gen(function* () {
   const step = yield* Schedule.toStep(schedule)
   const unreachable = yield* Schedule.toStep(unreachableSchedule)
+  const inFlight = yield* Schedule.toStep(inFlightSchedule)
+  // Failures with their own reason for waiting do not spend the general allowance.
+  const choose = (input: Input) => {
+    if (!input.retry) return step
+    if (isUnreachable(input.cause)) return unreachable
+    if (isInFlightBudget(input.cause)) return inFlight
+    return step
+  }
   let attempt = 1
   let timeouts = 0
   return (input: Input) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      // Unreachable failures don't spend the general allowance, so a flaky link that also drops streams keeps it.
-      const next = yield* (input.retry && isUnreachable(input.cause) ? unreachable : step)(now, input).pipe(
-        Pull.catchDone(() => Effect.succeed(undefined)),
-      )
+      const next = yield* choose(input)(now, input).pipe(Pull.catchDone(() => Effect.succeed(undefined)))
       if (!next) return undefined
       const [, duration] = next
       attempt++

@@ -4361,6 +4361,26 @@ describe("SessionRunnerLLM", () => {
     expect((yield* s.context).at(-1)).toMatchObject({ type: "assistant", finish: "stop" })
   })
 
+  scenario("shrinks the output budget when one request exceeds OpenRouter's whole credit budget", function* (s) {
+    yield* s.llm.push(
+      TestLLM.failAfter(
+        new AIError({
+          reason: new QuotaExceededError({
+            message: "This request would exceed your available credits. Lower max_tokens or add credits.",
+            classification: "request-too-large",
+          }),
+        }),
+      ),
+      TestLLM.text("Recovered", "text-request-too-large"),
+    )
+    yield* s.runPrompt("Question")
+
+    expect(s.requests).toHaveLength(2)
+    expect(s.requests[0]?.maxTokens).toBe(32_000)
+    expect(s.requests[1]?.maxTokens).toBe(1_024)
+    expect((yield* s.context).at(-1)).toMatchObject({ type: "assistant", finish: "stop" })
+  })
+
   scenario("caps the output limit a large model advertises", function* (s) {
     s.currentModel = largeOutputModel
     yield* s.llm.push(TestLLM.text("Answer", "text-large-output"))

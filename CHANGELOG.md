@@ -2,6 +2,13 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.4.11 — 2026-12-10
+
+### Bug fixes
+
+- OpenRouter's in-flight credit rejection now waits up to five minutes for the hold to clear instead of ending the turn after about a minute, and Volt drops its own background summary before retrying so that summary stops holding the budget.
+- A 402 saying one request is larger than the whole credit budget now retries once with a small output reservation, and otherwise fails immediately instead of repeating the same request. Title generation also reserves a small output budget, so a small balance is less likely to block a session's first turn.
+
 ## v2.4.10 — 2026-12-10
 
 ### Bug fixes
