@@ -2,7 +2,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import type { DiscoverOptions, Endpoint, Info } from "./service.js"
 import { defaultEnsureTiming } from "./service-timing.js"
-import { matchesVersion } from "./service-version.js"
+import { compareVersions, matchesVersion } from "./service-version.js"
 
 // Shared by the Effect and Promise clients. Keep this module free of Effect so the
 // Promise client never loads the Effect runtime.
@@ -20,8 +20,20 @@ export type LocalService = {
  * it starts, replace it because its version does not meet the requirement, or fail.
  */
 export function decide(service: LocalService, options: DiscoverOptions) {
-  if (!matchesVersion(service.version, options))
+  if (!matchesVersion(service.version, options)) {
+    // A client older than the shared service must not replace it: that would downgrade the
+    // service other running clients use. Reuse the newer service while its protocol matches.
+    if (isNewer(service.version, options.version)) {
+      if (!service.compatible)
+        return fail(
+          "Background service uses an incompatible health protocol. Update this client or explicitly restart the service.",
+        )
+      if (service.state === "ready") return { _tag: "reuse" } as const
+      if (service.state === "waiting") return { _tag: "wait" } as const
+      return fail("Background service failed to start")
+    }
     return { _tag: "replace", pty: service.state === "ready" ? "handoff" : "clear" } as const
+  }
   if (!service.compatible)
     return fail(
       "Background service uses an incompatible health protocol. Update this client or explicitly restart the service.",
@@ -29,6 +41,11 @@ export function decide(service: LocalService, options: DiscoverOptions) {
   if (service.state === "ready") return { _tag: "reuse" } as const
   if (service.state === "failed") return fail("Background service failed to start")
   return { _tag: "wait" } as const
+}
+
+function isNewer(version: string | undefined, expected: DiscoverOptions["version"]) {
+  if (version === undefined || typeof expected !== "string") return false
+  return compareVersions(version, expected) === 1
 }
 
 function fail(message: string) {

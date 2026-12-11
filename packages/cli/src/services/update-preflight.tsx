@@ -177,10 +177,11 @@ async function open(from?: string): Promise<Session> {
   }
 }
 
+// The update screen uses the wordmark's red so it matches Volt instead of the upstream blue.
 const colors = {
-  accent: RGBA.fromHex("#a6b8ff"),
-  accentBright: RGBA.fromHex("#eef1ff"),
-  accentDim: RGBA.fromHex("#596998"),
+  accent: RGBA.fromHex("#ff2f2f"),
+  accentBright: RGBA.fromHex("#ffe5e5"),
+  accentDim: RGBA.fromHex("#8c2429"),
   error: RGBA.fromHex("#ff8192"),
   muted: RGBA.fromHex("#808080"),
   success: RGBA.fromHex("#8bd5a5"),

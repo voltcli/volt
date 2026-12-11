@@ -2,6 +2,13 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.5.1 — 2026-12-11
+
+### Bug fixes
+
+- An older local or dev build no longer replaces a newer background service, which caused repeated "Volt is updating" screens and briefly downgraded the service to a local version.
+- The background-service update screen now uses Volt's red brand accents instead of blue.
+
 ## v2.5.0 — 2026-12-11
 
 ### Highlights

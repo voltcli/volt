@@ -38,6 +38,27 @@ test("a compatible service is reused when ready, awaited while starting, and fai
   })
 })
 
+test("an older client reuses a newer service instead of downgrading it", () => {
+  expect(
+    decide(service({ version: "2.5.0", state: "ready", compatible: true }), { version: "2.4.5-local" }),
+  ).toEqual({ _tag: "reuse" })
+  expect(
+    decide(service({ version: "2.10.0", state: "ready", compatible: true }), { version: "2.9.0" }),
+  ).toEqual({ _tag: "reuse" })
+  expect(
+    decide(service({ version: "2.5.0-beta.10", state: "ready", compatible: true }), { version: "2.5.0-beta.2" }),
+  ).toEqual({ _tag: "reuse" })
+  expect(
+    decide(service({ version: "2.5.0", state: "waiting", compatible: true }), { version: "2.4.5-local" }),
+  ).toEqual({ _tag: "wait" })
+  expect(
+    decide(service({ version: "2.5.0", state: "failed", compatible: true }), { version: "2.4.5-local" }),
+  ).toEqual({ _tag: "fail", error: new Error("Background service failed to start") })
+  expect(
+    decide(service({ version: "2.5.0", state: "ready", compatible: false }), { version: "2.4.5-local" }),
+  ).toEqual({ _tag: "fail", error: new Error(protocolError) })
+})
+
 test("a version mismatch replaces the service, handing off terminals only when it is ready", () => {
   expect(decide(service({ version: "1.0.0", state: "ready", compatible: true }), { version: "2.0.0" })).toEqual({
     _tag: "replace",
