@@ -1,11 +1,12 @@
-import { TextareaRenderable } from "@opentui/core"
+import { decodePasteBytes, stripAnsiSequences, TextareaRenderable } from "@opentui/core"
 import { Keymap } from "../context/keymap"
+import { useClipboard } from "../context/clipboard"
 import { useTheme } from "../context/theme"
 import { DialogButtons, DialogFooter, DialogHeader, DialogLayout, useDialog, type DialogSize } from "./dialog"
 import { Show, createEffect, createSignal, onMount, type JSX } from "solid-js"
 import { Spinner } from "../component/spinner"
 import { useCursorStyle, useNewDesigns } from "../config"
-import { useRenderer } from "@opentui/solid"
+import { usePaste, useRenderer } from "@opentui/solid"
 
 export type DialogPromptAction = {
   title: string
@@ -36,6 +37,7 @@ export type DialogPromptProps = {
 export function DialogPrompt(props: DialogPromptProps) {
   const dialog = useDialog()
   const renderer = useRenderer()
+  const clipboard = useClipboard()
   const theme = useTheme().surface("dialog")
   const cursorStyle = useCursorStyle()
   const newDesigns = useNewDesigns()
@@ -47,6 +49,18 @@ export function DialogPrompt(props: DialogPromptProps) {
     if (props.busy) return
     props.onConfirm?.(textarea.plainText)
   }
+
+  function insert(value: string) {
+    if (props.busy || !textarea || textarea.isDestroyed) return
+    if (renderer.currentFocusedEditor !== textarea) return
+    textarea.insertText(stripAnsiSequences(value).replace(/\r\n?/g, "\n"))
+  }
+
+  usePaste((event) => {
+    if (!textarea || textarea.isDestroyed || renderer.currentFocusedEditor !== textarea) return
+    insert(decodePasteBytes(event.bytes))
+    event.preventDefault()
+  })
 
   const handle = {
     setValue(value: string) {
@@ -76,6 +90,16 @@ export function DialogPrompt(props: DialogPromptProps) {
         title: "Submit dialog prompt",
         group: "Dialog",
         run: confirm,
+      },
+      {
+        bind: "ctrl+v",
+        title: "Paste dialog prompt",
+        group: "Dialog",
+        run: () => {
+          void clipboard.read().then((content) => {
+            if (content?.mime === "text/plain") insert(content.data)
+          })
+        },
       },
       ...(props.actions ?? []).map((action) => ({
         id: action.command,

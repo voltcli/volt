@@ -2,6 +2,12 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.4.12 — 2026-12-11
+
+### Bug fixes
+
+- The dialog used by `/connect` and other API-key prompts now accepts pasted text with `Ctrl+V`, right-click paste, or the terminal's Paste command, including in masked key fields.
+
 ## v2.4.11 — 2026-12-10
 
 ### Bug fixes
