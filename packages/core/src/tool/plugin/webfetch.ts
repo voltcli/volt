@@ -57,7 +57,7 @@ const headers = (format: Format, userAgent: string) => ({
 const openCodeUserAgent =
   "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; Volt-User/1.0; +https://opencode.ai"
 
-const isCloudflareChallenge = (error: unknown) => {
+export const isCloudflareChallenge = (error: unknown) => {
   if (!HttpClientError.isHttpClientError(error) || error.reason._tag !== "StatusCodeError") return false
   const response = error.reason.response
   return response.status === 403 && response.headers["cf-mitigated"] === "challenge"
@@ -66,7 +66,7 @@ const isCloudflareChallenge = (error: unknown) => {
 const request = (url: string, format: Format, userAgent = openCodeUserAgent) =>
   HttpClientRequest.get(url).pipe(HttpClientRequest.setHeaders(headers(format, userAgent)))
 
-const assertHttpUrl = (url: URL) => {
+export const assertHttpUrl = (url: URL) => {
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("URL must use http:// or https://")
   // Rules match the URL, so `https://user@evil.com` would slip past a rule for `https://evil.com/*`.
   if (url.username || url.password) throw new Error("URL must not include credentials")
@@ -76,7 +76,7 @@ export const MAX_REDIRECTS = 10
 const redirectStatuses = new Set([301, 302, 303, 307, 308])
 
 // Follows redirects here instead of in fetch so each new URL is checked against the permission rules first.
-const execute = (
+export const execute = (
   http: HttpClient.HttpClient,
   check: (url: string) => Effect.Effect<void, Error>,
   url: string,
@@ -106,7 +106,7 @@ const execute = (
     }),
   )
 
-const collectBody = (response: HttpClientResponse.HttpClientResponse) =>
+export const collectBody = (response: HttpClientResponse.HttpClientResponse) =>
   collectBoundedResponseBody(
     response,
     MAX_RESPONSE_BYTES,
@@ -115,7 +115,7 @@ const collectBody = (response: HttpClientResponse.HttpClientResponse) =>
 
 const isImageAttachment = (mime: string) =>
   mime.startsWith("image/") && mime !== "image/svg+xml" && mime !== "image/vnd.fastbidsheet"
-const convert = (content: string, contentType: string, format: Format) => {
+export const convert = (content: string, contentType: string, format: Format) => {
   if (!contentType.includes("text/html")) return content
   if (format === "markdown") return convertHTMLToMarkdown(content)
   if (format === "text") return extractTextFromHTML(content)

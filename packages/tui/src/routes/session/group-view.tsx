@@ -110,7 +110,11 @@ function GroupContent(props: GroupProps) {
     const counts = tools().reduce<Record<string, number>>((result, item) => {
       const tool = toolDisplay(item.part.name)
       const name =
-        tool === "grep" || tool === "glob" || tool === "websearch" ? "search" : tool === "webfetch" ? "fetch" : tool
+        tool === "grep" || tool === "glob" || tool === "websearch"
+          ? "search"
+          : tool === "webfetch" || tool === "browser"
+            ? "fetch"
+            : tool
       result[name] = (result[name] ?? 0) + 1
       return result
     }, {})

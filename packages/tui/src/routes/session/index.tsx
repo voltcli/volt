@@ -2674,6 +2674,9 @@ function ToolPart(props: { part: SessionMessageAssistantTool; messageID: string;
       <Match when={display() === "grep"}>
         <Grep {...toolprops} />
       </Match>
+      <Match when={display() === "browser"}>
+        <Browser {...toolprops} />
+      </Match>
       <Match when={display() === "webfetch"}>
         <WebFetch {...toolprops} />
       </Match>
@@ -3340,6 +3343,23 @@ function Grep(props: ToolProps) {
       <Show when={finiteNumber(props.metadata.matches)}>
         ({finiteNumber(props.metadata.matches)} {finiteNumber(props.metadata.matches) === 1 ? "match" : "matches"})
       </Show>
+    </InlineTool>
+  )
+}
+
+function Browser(props: ToolProps) {
+  const action = createMemo(() => stringValue(props.input.action))
+  const query = createMemo(() => stringValue(props.input.query))
+  const url = createMemo(() => stringValue(props.input.url))
+  const target = createMemo(() => (action() === "search" ? `"${query()}"` : url()))
+  return (
+    <InlineTool
+      icon="◍"
+      pending={action() === "search" ? "Searching the web…" : "Opening page…"}
+      complete={target()}
+      part={props.part}
+    >
+      Browser {target()}
     </InlineTool>
   )
 }

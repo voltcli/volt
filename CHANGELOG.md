@@ -2,6 +2,22 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.5.0 — 2026-12-11
+
+### Highlights
+
+- **Browser in the CLI**: the agent can search the web with Bing and open pages as clean Markdown, and a live `/browse` panel follows what it reads. The panel keeps the page visible while the agent works and switches to full screen with `f`.
+- Before the first search or page in a session, choose the browser's access: full access, ask before opening each page, or ask for every search and page.
+
+### Core
+
+- Added the `browser` tool with `search` and `open` actions. Search uses Bing's keyless RSS results, and pages are fetched with the same redirect and permission checks as `webfetch`.
+- Browser access is stored per session so the choice is asked once.
+
+### TUI
+
+- Added `/browse` and the browser panel. The panel follows browser tool calls when they start in the current session, and `p` pauses or resumes following.
+
 ## v2.4.12 — 2026-12-11
 
 ### Bug fixes

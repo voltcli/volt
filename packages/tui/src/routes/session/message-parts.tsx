@@ -31,6 +31,7 @@ const toolDisplays = new Set([
   "glob",
   "read",
   "grep",
+  "browser",
   "webfetch",
   "websearch",
   "write",
