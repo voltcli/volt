@@ -2,6 +2,22 @@
 
 Release notes for OpenCode V2, newest first.
 
+## v2.6.0 — 2026-12-11
+
+### Highlights
+
+- **Browser access beside the model**: click the `web: ...` control next to the model name to choose full access, ask before each page, or ask for every search. The choice is saved with the session.
+- The separate `/browse` panel is gone, so the browser no longer opens links in your real browser. Browser searches and pages still work, and their results stay in the session.
+
+### Core
+
+- Browser access is read from session metadata instead of a one-time form prompt. Sessions without a choice ask before opening a page.
+
+### TUI
+
+- Removed the `/browse` panel and its follow and fullscreen controls.
+- Added the clickable browser-access control to the model metadata row.
+
 ## v2.5.1 — 2026-12-11
 
 ### Bug fixes

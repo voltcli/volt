@@ -1,12 +1,11 @@
 export * as BrowserTool from "./browser.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
+import type { Metadata } from "@opencode/schema/session"
 import { ToolFailure } from "@opencode/ai/effect"
-import { Duration, Effect, Schema, Semaphore } from "effect"
+import { Duration, Effect, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Parser } from "htmlparser2"
-import { Form } from "../../form.js"
-import { KV } from "../../kv.js"
 import { Permission } from "../../permission.js"
 import { assertHttpUrl, convertHTMLToMarkdown, execute, isCloudflareChallenge } from "./webfetch.js"
 import { collectBoundedResponseBody } from "../http-body.js"
@@ -16,15 +15,13 @@ export const SEARCH_URL = "https://www.bing.com/search"
 export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 export const MAX_RESULTS = 8
 export const DEFAULT_TIMEOUT_SECONDS = 30
-const ACCESS_PREFIX = "browser.access:"
+const ACCESS_KEY = "browser_access"
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-const accessLock = Semaphore.makeUnsafe(1)
+export const description = `Browse the web from the session.
 
-export const description = `Browse the web in a terminal browser the user can watch.
-
-Use "search" to find pages with Bing and "open" to read a page as clean Markdown with its links. Search first when you do not know the address, then open the pages worth reading. The user chooses how much access the browser has before the first search or page in each session.`
+Use "search" to find pages with Bing and "open" to read a page as clean Markdown with its links. Search first when you do not know the address, then open the pages worth reading. The user sets how much access the browser has from the control beside the model selector.`
 
 export const Input = Schema.Struct({
   action: Schema.Literals(["search", "open"]).annotate({
@@ -49,57 +46,12 @@ export type Access = "full" | "ask_open" | "ask_all"
 
 const Access = Schema.Literals(["full", "ask_open", "ask_all"])
 
-const accessKey = (sessionID: string) => `${ACCESS_PREFIX}${sessionID}`
+export const DEFAULT_ACCESS: Access = "ask_open"
 
-export const access = (sessionID: string, forms: Form.Interface, kv: KV.Interface) =>
-  Effect.gen(function* () {
-    const stored = yield* kv.get(accessKey(sessionID))
-    const known = Schema.decodeUnknownOption(Access)(stored)
-    if (known._tag === "Some") return known.value
-    return yield* accessLock.withPermit(
-      Effect.gen(function* () {
-        const current = yield* kv.get(accessKey(sessionID))
-        const again = Schema.decodeUnknownOption(Access)(current)
-        if (again._tag === "Some") return again.value
-        const response = yield* forms.ask({
-          sessionID,
-          title: "Browser access",
-          metadata: { kind: "browser.access" },
-          fields: [
-            {
-              key: "choice",
-              description: "How should Volt browse the web in this session?",
-              type: "string",
-              required: true,
-              custom: false,
-              options: [
-                {
-                  value: "full",
-                  label: "Full access",
-                  description: "Search and open pages without asking",
-                },
-                {
-                  value: "ask_open",
-                  label: "Ask before opening a page",
-                  description: "Search freely; approve every site before it opens",
-                },
-                {
-                  value: "ask_all",
-                  label: "Ask for everything",
-                  description: "Approve every search and every page",
-                },
-              ],
-            },
-          ],
-        })
-        if (response.status === "cancelled") return yield* Effect.fail(new Error("Browser cancelled"))
-        const choice = Schema.decodeUnknownOption(Access)(response.answer.choice)
-        if (choice._tag === "None") return yield* Effect.fail(new Error("Browser access choice was not understood"))
-        yield* kv.set(accessKey(sessionID), choice.value)
-        return choice.value
-      }),
-    )
-  })
+export const access = (session: { readonly metadata?: Metadata }): Access => {
+  const known = Schema.decodeUnknownOption(Access)(session.metadata?.[ACCESS_KEY])
+  return known._tag === "Some" ? known.value : DEFAULT_ACCESS
+}
 
 export type SearchResult = {
   readonly url: string
@@ -277,8 +229,6 @@ export const Plugin = {
   effect: Effect.fn("BrowserTool.Plugin")(function* (ctx: Context) {
     const http = yield* HttpClient.HttpClient
     const permission = yield* Permission.Service
-    const forms = yield* Form.Service
-    const kv = yield* KV.Service
 
     yield* ctx.tool
       .transform((editor) =>
@@ -290,7 +240,8 @@ export const Plugin = {
           output: Output,
           execute: (input, context) =>
             Effect.gen(function* () {
-              const mode = yield* access(context.sessionID, forms, kv)
+              const session = yield* ctx.session.get({ sessionID: context.sessionID })
+              const mode = access(session)
 
               if (input.action === "search") {
                 const query = input.query?.trim()

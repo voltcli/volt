@@ -42,7 +42,7 @@ Run the same PowerShell command again. It stops a running Volt if needed, remove
 To install or reinstall a specific version:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/voltcli/volt/main/install.ps1))) -Version 2.5.1"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/voltcli/volt/main/install.ps1))) -Version 2.6.0"
 ```
 
 ### First run

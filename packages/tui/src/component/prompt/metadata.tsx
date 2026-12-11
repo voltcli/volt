@@ -14,6 +14,8 @@ export function PromptMetadataRow(props: {
   variant?: string
   /** The model's selected speed; unset at its standard speed. */
   speed?: string
+  /** The browser access control beside the model; hidden in shell mode. */
+  access?: { label: string; onClick: () => void }
   muted: boolean
   highlight: RGBA
   agentAlpha: number
@@ -109,6 +111,20 @@ export function PromptMetadataRow(props: {
               )}
             </Show>
           </box>
+        </Show>
+        <Show when={props.mode === "normal" && layout().model ? props.access : undefined}>
+          {(access) => (
+            <box flexDirection="row" gap={1} flexShrink={0}>
+              <text fg={fade(theme.text.muted, props.modelAlpha)}>·</text>
+              <text
+                fg={fade(theme.text.action.primary.base, props.modelAlpha)}
+                attributes={TextAttributes.UNDERLINE}
+                onMouseUp={() => access().onClick()}
+              >
+                {access().label}
+              </text>
+            </box>
+          )}
         </Show>
       </Show>
     </box>

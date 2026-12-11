@@ -99,6 +99,8 @@ import { directoryRecentValue } from "../../prompt/directory-completion"
 import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
 import { truncateFilePath } from "../../ui/file-path"
 import { PromptMetadataRow } from "./metadata"
+import { DialogBrowserAccess } from "../dialog-browser-access"
+import { browserAccessLabel, parseBrowserAccess, type BrowserAccess } from "./browser-access"
 
 export type PromptProps = {
   sessionID?: string
@@ -242,6 +244,17 @@ export function Prompt(props: PromptProps) {
   const dialog = useDialog()
   const toast = useToast()
   const status = createMemo(() => data.session.status(props.sessionID ?? ""))
+  const [browserAccessOverride, setBrowserAccessOverride] = createSignal<{
+    sessionID: string | undefined
+    value: BrowserAccess
+  }>()
+  const browserAccess = createMemo<BrowserAccess>(() => {
+    const override = browserAccessOverride()
+    if (override && override.sessionID === props.sessionID) return override.value
+    return parseBrowserAccess(
+      props.sessionID ? data.session.get(props.sessionID)?.metadata?.browser_access : undefined,
+    )
+  })
   const stash = usePromptStash()
   const keymap = Keymap.use()
   const renderer = useRenderer()
@@ -1407,6 +1420,7 @@ export function Prompt(props: PromptProps) {
           id: selection.modelID,
           variant,
         },
+        metadata: { browser_access: browserAccess() },
       })
       if (newSessionID !== undefined) created.request.catch(() => args.restoreNewSessionID(newSessionID))
       sessionID = created.id
@@ -1822,6 +1836,33 @@ export function Prompt(props: PromptProps) {
     onChangeFolder: changeFolder.open,
   })
 
+  const chooseBrowserAccess = () => {
+    dialog.replace(() => (
+      <DialogBrowserAccess
+        access={browserAccess()}
+        onSelect={(value) => {
+          const sessionID = props.sessionID
+          const previous = browserAccessOverride()
+          setBrowserAccessOverride({ sessionID, value })
+          if (!sessionID) return
+          void client.api.session
+            .update({
+              sessionID,
+              metadata: { ...data.session.get(sessionID)?.metadata, browser_access: value },
+            })
+            .catch((error) => {
+              setBrowserAccessOverride(previous)
+              toast.show({
+                title: "Failed to change browser access",
+                message: errorMessage(error),
+                variant: "error",
+              })
+            })
+        }}
+      />
+    ))
+  }
+
   const spinnerDef = createMemo(() => {
     const color = promptDisplay().agentColor ?? theme.border.base
     return {
@@ -2053,6 +2094,10 @@ export function Prompt(props: PromptProps) {
                 provider={promptDisplay().providerLabel}
                 variant={promptDisplay().variant}
                 speed={promptDisplay().speed}
+                access={{
+                  label: browserAccessLabel(browserAccess()),
+                  onClick: chooseBrowserAccess,
+                }}
                 muted={!!muted()}
                 highlight={highlight()}
                 agentAlpha={agentMetaAlpha()}
